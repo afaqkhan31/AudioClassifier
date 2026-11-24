@@ -1,0 +1,28 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+*.egg-info/
+.pytest_cache/
+# data and artefacts (large)
+data/raw/
+data/processed/
+data/features/
+*.wav
+*.mp3
+*.flac
+*.tar.gz
+*.zip
+*.npz
+# keep small things we want
+!data/samples/*.wav
+!results/**
+models/*.pt
+!models/best.pt
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
