@@ -1,0 +1,30 @@
+title	milestone	label	body
+[Hamdan] Repo, CI, branch protection, collaborators	M1 Core build (to 2 Dec)	task	Owner: Hamdan. Due: Wed 25 Nov. Create private repo, push scaffold, invite Afaq + Hamna, protect main, issues + board. Details: docs/guides/ (owner's PDF).
+[Hamdan] MLP classifier + train loop + metrics	M1 Core build (to 2 Dec)	task	Owner: Hamdan. Due: Fri 27 Nov. models.build_mlp, train.py (seeded, early stopping), evaluate.py (confusion matrix). Details: docs/guides/ (owner's PDF).
+[Hamdan] log-mel + CNN	M1 Core build (to 2 Dec)	task	Owner: Hamdan. Due: Sat 28 Nov. features.log_mel, models.build_cnn. Details: docs/guides/ (owner's PDF).
+[Hamdan] Feature assembly + scaler + cached extraction	M1 Core build (to 2 Dec)	task	Owner: Hamdan. Due: Mon 30 Nov. features.extract_features, train-only scaler, scripts/extract_all.py. Details: docs/guides/ (owner's PDF).
+[Hamdan] predict API + checkpoint 1 tag	M1 Core build (to 2 Dec)	task	Owner: Hamdan. Due: Wed 2 Dec. predict_batch/predict_file, run_all.sh --quick, tag v0.1-checkpoint1. Details: docs/guides/ (owner's PDF).
+[Hamdan] Ablations, tuning, CNN vs MLP, error analysis	M2 Experiments (to 7 Dec)	task	Owner: Hamdan. Due: Sun 6 Dec. Grouped 5-fold CV, ablation table, CNN vs MLP, error analysis, demo CLI. Details: docs/guides/ (owner's PDF).
+[Hamdan] Final model + report sections	M2 Experiments (to 7 Dec)	task	Owner: Hamdan. Due: Mon 7 Dec. models/best.pt; architecture, classifier, results sections. Details: docs/guides/ (owner's PDF).
+[Hamdan] Clean-machine test + submission.zip	M3 Report and polish (to 12 Dec)	task	Owner: Hamdan. Due: Sat 12 Dec. Fresh clone, run_all.sh, README, build submission.zip (no datasets). Details: docs/guides/ (owner's PDF).
+[Afaq] frame_signal + load_audio + make_clips	M1 Core build (to 2 Dec)	task	Owner: Afaq. Due: Thu 26 Nov. frame_signal first (noon). Then io.py. Details: docs/guides/ (owner's PDF).
+[Afaq] Butterworth filters + response figures	M1 Core build (to 2 Dec)	task	Owner: Afaq. Due: Fri 27 Nov. lowpass/highpass/bandpass with sosfiltfilt; figures. Details: docs/guides/ (owner's PDF).
+[Afaq] Dataset builder: manifest, groups, leak-free splits	M1 Core build (to 2 Dec)	task	Owner: Afaq. Due: Sun 29 Nov. scripts/build_dataset.py; test no group in two splits; class balance figure. Details: docs/guides/ (owner's PDF).
+[Afaq] Time-domain features (ZCR, RMS, energy)	M1 Core build (to 2 Dec)	task	Owner: Afaq. Due: Sun 29 Nov. timefeat.py + tests. Details: docs/guides/ (owner's PDF).
+[Afaq] Noise models: AWGN, Rayleigh, Nakagami-m	M1 Core build (to 2 Dec)	task	Owner: Afaq. Due: Mon 30 Nov. noise.py + tests (SNR within 0.1 dB, KS test). Details: docs/guides/ (owner's PDF).
+[Afaq] Augmentation + default pre-filter	M1 Core build (to 2 Dec)	task	Owner: Afaq. Due: Tue 1 Dec. augment.py (train only); justify preprocess(). Details: docs/guides/ (owner's PDF).
+[Afaq] Noise sweeps and filter study	M2 Experiments (to 7 Dec)	task	Owner: Afaq. Due: Sat 5 Dec. run_noise_experiments.py: accuracy vs SNR; per-class at 0 dB; filter on/off. Details: docs/guides/ (owner's PDF).
+[Afaq] Re-run on final model + report sections	M2 Experiments (to 7 Dec)	task	Owner: Afaq. Due: Mon 7 Dec. Final robustness results; dataset/filters/noise/robustness sections. Details: docs/guides/ (owner's PDF).
+[Hamna] Pitch: ACF + AMDF + tests	M1 Core build (to 2 Dec)	task	Owner: Hamna. Due: Thu 26 Nov. pitch_acf, pitch_amdf on synthetic tones. Details: docs/guides/ (owner's PDF).
+[Hamna] Pitch: cepstrum + YIN + tests	M1 Core build (to 2 Dec)	task	Owner: Hamna. Due: Fri 27 Nov. pitch_cepstrum, pitch_yin. Details: docs/guides/ (owner's PDF).
+[Hamna] Pitch tracker + MFCC from scratch	M1 Core build (to 2 Dec)	task	Owner: Hamna. Due: Sun 29 Nov. track_pitch; mfcc + mfcc_features; verify vs librosa. Details: docs/guides/ (owner's PDF).
+[Hamna] Pitch benchmark on synthetic signals	M1 Core build (to 2 Dec)	task	Owner: Hamna. Due: Mon 30 Nov. scripts/run_pitch_benchmark.py; table + figure. Details: docs/guides/ (owner's PDF).
+[Hamna] pitch_features + spectral_features	M1 Core build (to 2 Dec)	task	Owner: Hamna. Due: Tue 1 Dec. Finite, fixed-length vectors with names. Details: docs/guides/ (owner's PDF).
+[Hamna] pitch_shift (phase vocoder)	M1 Core build (to 2 Dec)	task	Owner: Hamna. Due: Wed 2 Dec. pitch_shift; validate with own YIN. Details: docs/guides/ (owner's PDF).
+[Hamna] Real-data pitch study + MFCC study	M2 Experiments (to 7 Dec)	task	Owner: Hamna. Due: Sat 5 Dec. 50 clips/class; choose method; MFCC configurations; PCA. Details: docs/guides/ (owner's PDF).
+[Hamna] Literature review + methods sections	M2 Experiments (to 7 Dec)	task	Owner: Hamna. Due: Sun 6 Dec. About 2 pages + pitch/MFCC methods. Details: docs/guides/ (owner's PDF).
+[All] Checkpoint 1 - pipeline runs end to end	M1 Core build (to 2 Dec)	task	Owner: all. Due: Wed 2 Dec. Everyone runs run_all.sh --quick; teach-back #1. Details: docs/guides/ (owner's PDF).
+[All] Code freeze v1.0	M2 Experiments (to 7 Dec)	task	Owner: all. Due: Tue 8 Dec. Merge PRs; tag v1.0-code-freeze. Details: docs/guides/ (owner's PDF).
+[All] Report: draft 2, peer review, final PDF	M3 Report and polish (to 12 Dec)	task	Owner: all. Due: Sat 12 Dec. Hamna merges; rotation proofreading; print-check. Details: docs/guides/ (owner's PDF).
+[All] Viva rehearsals #1 and #2	M3 Report and polish (to 12 Dec)	task	Owner: all. Due: Sun 13 Dec. Everyone explains the whole pipeline. Details: docs/guides/ (owner's PDF).
+[All] Print, bind, SUBMIT to LMS	M4 Submit (14 Dec)	task	Owner: all. Due: Mon 14 Dec. Hard copy + zip + PDF on LMS. Deadline is Tue 15 Dec. Details: docs/guides/ (owner's PDF).
