@@ -70,7 +70,16 @@ def scan_us8k(raw):
                 p = d / "audio" / f"fold{fold}" / r["slice_file_name"]
             out.append(rec(p, lab, "urbansound8k", "us8k_" + r["fsID"],
                            FOLD_SPLIT[fold], "us8k_" + c))
-    return out
+    # a few fsIDs sit in 2 folds: keep only the split holding most of them
+    cnt = {}
+    for r in out:
+        k = (r["group"], r["split"])
+        cnt[k] = cnt.get(k, 0) + 1
+    best = {}
+    for (g, sp), n in sorted(cnt.items()):
+        if g not in best or n > cnt[(g, best[g])]:
+            best[g] = sp
+    return [r for r in out if r["split"] == best[r["group"]]]
 
 
 def scan_gtzan(raw, rng):
