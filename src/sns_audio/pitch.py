@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import SR
+from .framing import frame_signal
 
 ACF_VOICED_THRESHOLD = 0.3     # below this the frame counts as unvoiced
 AMDF_VOICED_THRESHOLD = 0.3
@@ -136,12 +137,15 @@ def pitch_yin(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float =
     if np.max(np.abs(x)) < 1e-10:             # silence
         return 0.0, 0.0
 
-    # step 1: difference function d[tau] on a fixed window
+    # step 1: difference function d[tau] on a fixed window (cross-term through the FFT)
     w = n - hi - 1
-    d = np.zeros(hi + 2)
-    for tau in range(1, hi + 2):
-        diff = x[:w] - x[tau:tau + w]
-        d[tau] = np.dot(diff, diff)
+    m = 1 << int(np.ceil(np.log2(n + w)))
+    cross = np.fft.irfft(np.conj(np.fft.rfft(x[:w], m)) * np.fft.rfft(x, m), m)[:hi + 2]
+    csq = np.concatenate(([0.0], np.cumsum(x ** 2)))
+    taus = np.arange(hi + 2)
+    d = csq[w] + (csq[taus + w] - csq[taus]) - 2 * cross
+    d[0] = 0.0
+    d = np.maximum(d, 0.0)
 
     # step 2: cumulative mean normalised difference, d'[0] = 1
     dn = np.ones_like(d)
@@ -163,20 +167,72 @@ def pitch_yin(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float =
     return float(sr / (tau + shift)), conf
 
 
+_DETECTORS = {"acf": pitch_acf, "amdf": pitch_amdf, "cepstrum": pitch_cepstrum, "yin": pitch_yin}
+
+
 def track_pitch(x: np.ndarray, sr: int = SR, method: str = "yin", fmin: float = 50.0, fmax: float = 1000.0,
                 frame_ms: float = 40.0, hop_ms: float = 10.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Frame-wise pitch track. Returns (f0[T] in Hz (0 = unvoiced), voiced[T] bool, confidence[T])."""
-    raise NotImplementedError
+    if method not in _DETECTORS:
+        raise ValueError(f"method must be one of {list(_DETECTORS)}")
+    detect = _DETECTORS[method]
+    x = np.asarray(x, dtype=np.float64)
+    frames = frame_signal(x, int(sr * frame_ms / 1000), int(sr * hop_ms / 1000))
+    T = len(frames)
+    if T == 0:
+        return np.zeros(0), np.zeros(0, dtype=bool), np.zeros(0)
+
+    # detect every frame
+    f0 = np.zeros(T)
+    conf = np.zeros(T)
+    for t in range(T):
+        f0[t], conf[t] = detect(frames[t], sr, fmin, fmax)
+
+    # voicing: detector says voiced AND the frame is not nearly silent
+    rms = np.sqrt(np.mean(frames ** 2, axis=1))
+    gate = max(0.05 * rms.max(), 1e-4)
+    voiced = (f0 > 0) & (rms > gate)
+    f0 = np.where(voiced, f0, 0.0)
+
+    # 5-frame median filter over the voiced neighbours (removes octave jumps)
+    out = f0.copy()
+    for t in np.where(voiced)[0]:
+        win = f0[max(0, t - 2):t + 3]
+        out[t] = np.median(win[win > 0])
+    return out, voiced, conf
+
+
+PITCH_FEATURE_NAMES: list[str] = [
+    "voiced_ratio", "f0_mean", "f0_std", "f0_median", "f0_range",
+    "mean_abs_delta_st", "stable_fraction",
+]
 
 
 def pitch_features(x: np.ndarray, sr: int = SR) -> np.ndarray:
     """Clip-level pitch descriptors (voiced ratio, mean/std/range of f0, mean |delta f0|, ...).
 
     Must always return finite numbers (zeros if there are no voiced frames)."""
-    raise NotImplementedError
+    out = np.zeros(len(PITCH_FEATURE_NAMES))
+    x = np.nan_to_num(np.asarray(x, dtype=np.float64))
+    if len(x) < sr // 10:                     # too short to analyse
+        return out
+    f0, voiced, _ = track_pitch(x, sr)
+    out[0] = voiced.mean()
+    if not voiced.any():
+        return out
+    v = f0[voiced]
+    out[1] = v.mean()
+    out[2] = v.std()
+    out[3] = np.median(v)
+    out[4] = np.percentile(v, 90) - np.percentile(v, 10)
 
-
-PITCH_FEATURE_NAMES: list[str] = []
+    # change between neighbouring voiced frames, in semitones
+    both = voiced[1:] & voiced[:-1]
+    if both.any():
+        st = 12.0 * np.abs(np.log2(f0[1:][both] / f0[:-1][both]))
+        out[5] = st.mean()
+        out[6] = np.mean(st < 0.5)
+    return out
 
 
 def pitch_shift(x: np.ndarray, sr: int, n_semitones: float) -> np.ndarray:
