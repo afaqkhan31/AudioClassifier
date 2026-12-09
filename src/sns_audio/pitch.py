@@ -167,7 +167,13 @@ def pitch_yin(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float =
     return float(sr / (tau + shift)), conf
 
 
-_DETECTORS = {"acf": pitch_acf, "amdf": pitch_amdf, "cepstrum": pitch_cepstrum, "yin": pitch_yin}
+def _yin_loose(frame, sr=SR, fmin=50.0, fmax=1000.0):
+    """YIN with a looser threshold (0.35): copes with noisier frames, but calls more noise 'voiced'."""
+    return pitch_yin(frame, sr, fmin, fmax, threshold=0.35)
+
+
+_DETECTORS = {"acf": pitch_acf, "amdf": pitch_amdf, "cepstrum": pitch_cepstrum, "yin": pitch_yin,
+              "yin_loose": _yin_loose}
 
 
 def track_pitch(x: np.ndarray, sr: int = SR, method: str = "yin", fmin: float = 50.0, fmax: float = 1000.0,

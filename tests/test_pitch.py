@@ -204,3 +204,8 @@ def test_features_always_finite_fixed_length(kind):
 
 def test_features_silence_all_zero():
     assert np.all(pitch_features(np.zeros(3 * SR)) == 0)
+
+
+def test_track_yin_loose_runs():
+    f0, voiced, _ = track_pitch(harmonic(220, n=SR // 2), method="yin_loose")
+    assert voiced.mean() > 0.9
