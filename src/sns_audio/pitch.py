@@ -11,6 +11,7 @@ from . import SR
 
 ACF_VOICED_THRESHOLD = 0.3     # below this the frame counts as unvoiced
 AMDF_VOICED_THRESHOLD = 0.3
+CEP_VOICED_THRESHOLD = 0.14    # height of the cepstral peak
 
 def _lag_range(sr: int, fmin: float, fmax: float) -> tuple[int, int]:
     """Smallest and largest lag (in samples) we search: f0 = sr / lag."""
@@ -92,7 +93,34 @@ def pitch_amdf(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float 
 
 
 def pitch_cepstrum(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0) -> tuple[float, float]:
-    raise NotImplementedError
+    """Cepstrum method: harmonics make a ripple in the log spectrum, the cepstrum turns it into a peak
+    at the period. Needs harmonics, so a pure sine is not detected. Confidence = height of the peak."""
+    x = np.asarray(frame, dtype=np.float64)
+    n = len(x)
+    lo, hi = _lag_range(sr, fmin, fmax)
+    hi = min(hi, n - 2)
+    if n < 4 or lo < 1 or lo >= hi:
+        return 0.0, 0.0
+    x = x - x.mean()                          # remove DC offset
+    if np.max(np.abs(x)) < 1e-10:             # silence
+        return 0.0, 0.0
+
+    # real cepstrum: ifft of the log magnitude spectrum (Hamming window)
+    n_fft = 1 << int(np.ceil(np.log2(max(n, 2 * hi + 2))))
+    X = np.fft.rfft(x * np.hamming(n), n_fft)
+    c = np.fft.irfft(np.log(np.abs(X) + 1e-10))
+
+    # highest peak in the quefrency range
+    q = lo + int(np.argmax(c[lo:hi + 1]))
+    conf = float(np.clip(c[q], 0.0, 1.0))
+    if conf < CEP_VOICED_THRESHOLD:
+        return 0.0, conf
+
+    # parabolic interpolation around the peak
+    a, b, d = c[q - 1], c[q], c[q + 1]
+    den = a - 2 * b + d
+    shift = 0.5 * (a - d) / den if den != 0 else 0.0
+    return float(sr / (q + shift)), conf
 
 
 def pitch_yin(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0,

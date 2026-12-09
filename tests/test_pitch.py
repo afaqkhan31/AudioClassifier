@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from sns_audio import SR
-from sns_audio.pitch import pitch_acf, pitch_amdf
+from sns_audio.pitch import pitch_acf, pitch_amdf, pitch_cepstrum
 
 N = int(0.04 * SR)          # one 40 ms frame (640 samples)
 
@@ -80,4 +80,31 @@ def test_amdf_silence_unvoiced():
 def test_amdf_noise_unvoiced():
     x = np.random.default_rng(0).standard_normal(N)
     f, _ = pitch_amdf(x)
+    assert f == 0.0
+
+
+# ---------- cepstrum (needs harmonics, so no pure-sine test) ----------
+@pytest.mark.parametrize("f0", [150, 220, 440, 880])
+def test_cepstrum_harmonic(f0):
+    f, conf = pitch_cepstrum(harmonic(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+    assert conf > 0.14
+
+
+def test_cepstrum_chirp_in_range():
+    t = np.arange(N) / SR
+    ph = 2 * np.pi * (400 * t + 0.5 * 40 / t[-1] * t ** 2)
+    x = sum(np.sin(h * ph) / h for h in range(1, 6))
+    f, _ = pitch_cepstrum(x)
+    assert 400 * 0.9 < f < 440 * 1.1
+
+
+def test_cepstrum_silence_unvoiced():
+    f, conf = pitch_cepstrum(np.zeros(N))
+    assert f == 0.0 and conf == 0.0
+
+
+def test_cepstrum_noise_unvoiced():
+    x = np.random.default_rng(0).standard_normal(N)
+    f, _ = pitch_cepstrum(x)
     assert f == 0.0
