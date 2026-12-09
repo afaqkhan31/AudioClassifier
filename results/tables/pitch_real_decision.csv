@@ -1,0 +1,7 @@
+method,cv_accuracy_3class,ms_per_clip
+acf,0.607,22.1
+amdf,0.553,508.2
+cepstrum,0.693,25.7
+yin,0.600,31.1
+yin_loose,0.587,33.7
+pyin,0.680,231.9

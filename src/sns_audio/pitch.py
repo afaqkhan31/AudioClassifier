@@ -214,15 +214,11 @@ PITCH_FEATURE_NAMES: list[str] = [
 ]
 
 
-def pitch_features(x: np.ndarray, sr: int = SR) -> np.ndarray:
-    """Clip-level pitch descriptors (voiced ratio, mean/std/range of f0, mean |delta f0|, ...).
-
-    Must always return finite numbers (zeros if there are no voiced frames)."""
+def summarize_track(f0: np.ndarray, voiced: np.ndarray) -> np.ndarray:
+    """Turn a pitch track (f0[T], voiced[T]) into the clip-level vector of PITCH_FEATURE_NAMES."""
     out = np.zeros(len(PITCH_FEATURE_NAMES))
-    x = np.nan_to_num(np.asarray(x, dtype=np.float64))
-    if len(x) < sr // 10:                     # too short to analyse
+    if len(f0) == 0:
         return out
-    f0, voiced, _ = track_pitch(x, sr)
     out[0] = voiced.mean()
     if not voiced.any():
         return out
@@ -239,6 +235,17 @@ def pitch_features(x: np.ndarray, sr: int = SR) -> np.ndarray:
         out[5] = st.mean()
         out[6] = np.mean(st < 0.5)
     return out
+
+
+def pitch_features(x: np.ndarray, sr: int = SR) -> np.ndarray:
+    """Clip-level pitch descriptors (voiced ratio, mean/std/range of f0, mean |delta f0|, ...).
+
+    Must always return finite numbers (zeros if there are no voiced frames)."""
+    x = np.nan_to_num(np.asarray(x, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    if len(x) < sr // 10:                     # too short to analyse
+        return np.zeros(len(PITCH_FEATURE_NAMES))
+    f0, voiced, _ = track_pitch(x, sr)
+    return summarize_track(f0, voiced)
 
 
 def pitch_shift(x: np.ndarray, sr: int, n_semitones: float) -> np.ndarray:

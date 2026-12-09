@@ -4,7 +4,7 @@ import pytest
 
 from sns_audio import SR
 from sns_audio.pitch import (PITCH_FEATURE_NAMES, pitch_acf, pitch_amdf, pitch_cepstrum, pitch_features,
-                            pitch_yin, track_pitch)
+                            pitch_yin, summarize_track, track_pitch)
 
 N = int(0.04 * SR)          # one 40 ms frame (640 samples)
 
@@ -209,3 +209,14 @@ def test_features_silence_all_zero():
 def test_track_yin_loose_runs():
     f0, voiced, _ = track_pitch(harmonic(220, n=SR // 2), method="yin_loose")
     assert voiced.mean() > 0.9
+
+
+def test_summarize_track_matches_pitch_features():
+    x = sine(220, n=2 * SR)
+    f0, voiced, _ = track_pitch(x)
+    assert summarize_track(f0, voiced) == pytest.approx(pitch_features(x))
+
+
+def test_summarize_track_empty_and_unvoiced():
+    assert np.all(summarize_track(np.zeros(0), np.zeros(0, dtype=bool)) == 0)
+    assert np.all(summarize_track(np.zeros(5), np.zeros(5, dtype=bool)) == 0)
