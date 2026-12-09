@@ -5,7 +5,10 @@ Owner: Hamna
 """
 from __future__ import annotations
 
+from fractions import Fraction
+
 import numpy as np
+from scipy.signal import resample_poly
 
 from . import SR
 from .framing import frame_signal
@@ -248,6 +251,68 @@ def pitch_features(x: np.ndarray, sr: int = SR) -> np.ndarray:
     return summarize_track(f0, voiced)
 
 
+def _stft(x: np.ndarray, n_fft: int, hop: int) -> np.ndarray:
+    """STFT with a Hann window, shape (n_fft // 2 + 1, n_frames). The signal is padded by n_fft // 2."""
+    xp = np.pad(x, (n_fft // 2, n_fft // 2), mode="reflect")
+    n_frames = 1 + (len(xp) - n_fft) // hop
+    idx = np.arange(n_fft)[None, :] + hop * np.arange(n_frames)[:, None]
+    return np.fft.rfft(xp[idx] * np.hanning(n_fft), axis=1).T
+
+
+def _istft(D: np.ndarray, n_fft: int, hop: int) -> np.ndarray:
+    """Inverse of _stft by windowed overlap-add."""
+    n_frames = D.shape[1]
+    win = np.hanning(n_fft)
+    y = np.zeros(n_fft + hop * (n_frames - 1))
+    wsum = np.zeros_like(y)
+    frames = np.fft.irfft(D.T, n_fft, axis=1) * win
+    for t in range(n_frames):
+        y[t * hop:t * hop + n_fft] += frames[t]
+        wsum[t * hop:t * hop + n_fft] += win ** 2
+    y = y / np.maximum(wsum, 1e-8)
+    return y[n_fft // 2: len(y) - n_fft // 2]
+
+
+def phase_vocoder_stretch(x: np.ndarray, rate: float, n_fft: int = 2048, hop: int = 512) -> np.ndarray:
+    """Change the duration by 1 / rate (rate < 1 = longer) without changing the pitch.
+
+    Magnitudes are read at fractional frame positions, phases are advanced with the measured
+    instantaneous frequency of each bin so that the sinusoids stay coherent from frame to frame."""
+    D = _stft(x, n_fft, hop)
+    bins = D.shape[0]
+    omega = 2 * np.pi * hop * np.arange(bins) / n_fft         # expected phase advance per hop
+    steps = np.arange(0, D.shape[1], rate)                    # analysis positions (frames)
+    D = np.pad(D, ((0, 0), (0, 2)))
+
+    out = np.zeros((bins, len(steps)), dtype=np.complex128)
+    phase = np.angle(D[:, 0])
+    for k, step in enumerate(steps):
+        a, b = D[:, int(step)], D[:, int(step) + 1]
+        frac = step - int(step)
+        out[:, k] = ((1 - frac) * np.abs(a) + frac * np.abs(b)) * np.exp(1j * phase)
+        # deviation of the measured phase advance from the expected one, wrapped to [-pi, pi]
+        dev = np.angle(b) - np.angle(a) - omega
+        dev -= 2 * np.pi * np.round(dev / (2 * np.pi))
+        phase += omega + dev
+    return _istft(out, n_fft, hop)
+
+
 def pitch_shift(x: np.ndarray, sr: int, n_semitones: float) -> np.ndarray:
     """Shift pitch by n_semitones keeping the duration (phase vocoder + resampling)."""
-    raise NotImplementedError
+    x = np.nan_to_num(np.asarray(x, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    n = len(x)
+    out_dtype = np.float32
+    if n == 0 or n_semitones == 0:
+        return x.astype(out_dtype)
+
+    r = 2.0 ** (n_semitones / 12.0)                  # every frequency is multiplied by r
+
+    # 1. stretch the duration by r (pitch unchanged), 2. play it back r times faster:
+    #    the duration returns to the original and every frequency is multiplied by r
+    y = phase_vocoder_stretch(x, rate=1.0 / r)
+    frac = Fraction(r).limit_denominator(1000)       # r as a ratio of small integers
+    y = resample_poly(y, frac.denominator, frac.numerator)
+
+    # same length as the input
+    y = y[:n] if len(y) >= n else np.pad(y, (0, n - len(y)))
+    return np.clip(y, -1.0, 1.0).astype(out_dtype)

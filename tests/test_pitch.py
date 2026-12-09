@@ -4,7 +4,7 @@ import pytest
 
 from sns_audio import SR
 from sns_audio.pitch import (PITCH_FEATURE_NAMES, pitch_acf, pitch_amdf, pitch_cepstrum, pitch_features,
-                            pitch_yin, summarize_track, track_pitch)
+                            pitch_shift, pitch_yin, summarize_track, track_pitch)
 
 N = int(0.04 * SR)          # one 40 ms frame (640 samples)
 
@@ -220,3 +220,49 @@ def test_summarize_track_matches_pitch_features():
 def test_summarize_track_empty_and_unvoiced():
     assert np.all(summarize_track(np.zeros(0), np.zeros(0, dtype=bool)) == 0)
     assert np.all(summarize_track(np.zeros(5), np.zeros(5, dtype=bool)) == 0)
+
+
+# ---------- pitch shifting (phase vocoder) ----------
+def median_f0(x):
+    f0, voiced, _ = track_pitch(x)               # our own YIN tracker
+    return float(np.median(f0[voiced]))
+
+
+@pytest.mark.parametrize("make", [sine, harmonic], ids=["sine", "harmonic"])
+@pytest.mark.parametrize("semitones", [12, -5, 3])
+def test_pitch_shift_lands_on_target(make, semitones):
+    x = make(220, n=2 * SR)
+    y = pitch_shift(x, SR, semitones)
+    assert median_f0(y) == pytest.approx(220 * 2 ** (semitones / 12), rel=0.02)
+
+
+def test_pitch_shift_keeps_length_and_dtype():
+    x = sine(220, n=SR + 123)
+    for st in (-7, 0.5, 5):
+        y = pitch_shift(x, SR, st)
+        assert len(y) == len(x) and y.dtype == np.float32 and np.all(np.isfinite(y))
+        assert np.abs(y).max() <= 1.0
+
+
+def test_pitch_shift_zero_is_identity():
+    x = sine(220, n=SR).astype(np.float32)
+    assert pitch_shift(x, SR, 0) == pytest.approx(x)
+
+
+@pytest.mark.parametrize("n", [0, 1, 100, 3000])
+def test_pitch_shift_short_or_empty_input(n):
+    y = pitch_shift(np.random.default_rng(0).standard_normal(n), SR, 4)
+    assert len(y) == n and np.all(np.isfinite(y))
+
+
+def test_pitch_shift_silence_and_nan():
+    assert np.all(pitch_shift(np.zeros(SR), SR, 3) == 0)
+    assert np.all(np.isfinite(pitch_shift(np.full(SR, np.nan), SR, 3)))
+
+
+def test_pitch_shift_agrees_with_librosa():
+    librosa = pytest.importorskip("librosa")
+    x = harmonic(220, n=2 * SR).astype(np.float32)
+    ours = pitch_shift(x, SR, 4)
+    ref = librosa.effects.pitch_shift(x, sr=SR, n_steps=4)
+    assert median_f0(ours) == pytest.approx(median_f0(ref), rel=0.02)
