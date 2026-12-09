@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from sns_audio import SR
-from sns_audio.pitch import pitch_acf
+from sns_audio.pitch import pitch_acf, pitch_amdf
 
 N = int(0.04 * SR)          # one 40 ms frame (640 samples)
 
@@ -50,4 +50,34 @@ def test_acf_silence_unvoiced():
 def test_acf_noise_unvoiced():
     x = np.random.default_rng(0).standard_normal(N)
     f, _ = pitch_acf(x)
+    assert f == 0.0
+
+
+# ---------- AMDF ----------
+@pytest.mark.parametrize("f0", [100, 150, 220, 440, 880])
+def test_amdf_sine(f0):
+    f, conf = pitch_amdf(sine(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+    assert conf > 0.3
+
+
+@pytest.mark.parametrize("f0", [100, 220, 440])
+def test_amdf_harmonic_no_octave_error(f0):
+    f, _ = pitch_amdf(harmonic(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+
+
+def test_amdf_chirp_in_range():
+    f, _ = pitch_amdf(chirp(200, 240))
+    assert 200 * 0.9 < f < 240 * 1.1
+
+
+def test_amdf_silence_unvoiced():
+    f, conf = pitch_amdf(np.zeros(N))
+    assert f == 0.0 and conf == 0.0
+
+
+def test_amdf_noise_unvoiced():
+    x = np.random.default_rng(0).standard_normal(N)
+    f, _ = pitch_amdf(x)
     assert f == 0.0

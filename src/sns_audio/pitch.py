@@ -10,6 +10,7 @@ import numpy as np
 from . import SR
 
 ACF_VOICED_THRESHOLD = 0.3     # below this the frame counts as unvoiced
+AMDF_VOICED_THRESHOLD = 0.3
 
 def _lag_range(sr: int, fmin: float, fmax: float) -> tuple[int, int]:
     """Smallest and largest lag (in samples) we search: f0 = sr / lag."""
@@ -56,7 +57,38 @@ def pitch_acf(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float =
 
 
 def pitch_amdf(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0) -> tuple[float, float]:
-    raise NotImplementedError
+    """AMDF method: the pitch lag is the deepest valley of mean |x[n] - x[n+tau]|."""
+    x = np.asarray(frame, dtype=np.float64)
+    n = len(x)
+    lo, hi = _lag_range(sr, fmin, fmax)
+    hi = min(hi, n - 2)
+    if n < 4 or lo < 1 or lo >= hi:
+        return 0.0, 0.0
+    x = x - x.mean()                          # remove DC offset
+    if np.max(np.abs(x)) < 1e-10:             # silence
+        return 0.0, 0.0
+
+    # average magnitude difference for every lag in range
+    lags = np.arange(lo - 1, hi + 2)
+    d = np.array([np.mean(np.abs(x[:n - t] - x[t:])) for t in lags])
+    dm = d[1:-1]                              # d for lo..hi (neighbours kept for interpolation)
+    dmin, dmean = dm.min(), dm.mean()
+    conf = float(np.clip(1.0 - dmin / dmean, 0.0, 1.0))
+    if conf < AMDF_VOICED_THRESHOLD:
+        return 0.0, conf
+
+    # first valley that is almost as deep as the deepest one (avoids 2*period)
+    near = np.where(dm <= dmin + 0.1 * (dmean - dmin))[0][0]
+    while near + 1 < len(dm) and dm[near + 1] < dm[near]:
+        near += 1                             # walk down to the valley bottom
+    k = near + 1                              # index inside d
+
+    # parabolic interpolation around the valley
+    a, b, c = d[k - 1], d[k], d[k + 1]
+    den = a - 2 * b + c
+    shift = 0.5 * (a - c) / den if den != 0 else 0.0
+    lag = lags[k] + shift
+    return float(sr / lag), conf
 
 
 def pitch_cepstrum(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0) -> tuple[float, float]:
