@@ -62,3 +62,35 @@ def test_mfcc_matches_librosa_correlation():
     for k in range(13):
         r = np.corrcoef(ours[k, :T], ref[k, :T])[0, 1]
         assert r > 0.999, f"coefficient {k}: r = {r:.5f}"
+
+
+# ---------- clip-level features ----------
+from sns_audio.mfcc import MFCC_FEATURE_NAMES, delta, mfcc_features   # noqa: E402
+
+
+def test_delta_of_ramp_is_constant():
+    m = np.tile(np.arange(20.0), (3, 1))        # slope 1 per frame
+    d = delta(m)
+    assert d[:, 3:-3] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("n", [SR, 2 * SR, 3 * SR, 5 * SR])
+def test_features_fixed_length(n):
+    x = np.random.default_rng(0).standard_normal(n)
+    v = mfcc_features(x)
+    assert v.shape == (len(MFCC_FEATURE_NAMES),) == (48,)
+    assert np.all(np.isfinite(v))
+
+
+@pytest.mark.parametrize("kind", ["silence", "tiny", "nan"])
+def test_features_finite_edge_cases(kind):
+    x = {"silence": np.zeros(3 * SR), "tiny": np.ones(50), "nan": np.full(SR, np.nan)}[kind]
+    v = mfcc_features(x)
+    assert v.shape == (48,) and np.all(np.isfinite(v))
+
+
+def test_features_differ_between_tone_and_noise():
+    t = np.arange(2 * SR) / SR
+    tone = mfcc_features(np.sin(2 * np.pi * 440 * t))
+    noise = mfcc_features(np.random.default_rng(0).standard_normal(2 * SR))
+    assert np.linalg.norm(tone - noise) > 1.0

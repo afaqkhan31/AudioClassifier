@@ -61,19 +61,35 @@ def mfcc(x: np.ndarray, sr: int = SR, n_mfcc: int = 13, n_mels: int = 40, frame_
     frames = frame_signal(y, frame_len, hop, "hamming")
 
     # 3. power spectrum
-    power = np.abs(np.fft.rfft(frames, n_fft, axis=1)) ** 2 / n_fft
+    power = np.abs(np.fft.rfft(frames, n_fft, axis=1)) ** 2
 
     # 4. mel filterbank energies, then log
     energies = power @ mel_filterbank(sr, n_fft, n_mels, 0.0, sr / 2).T
-    log_e = np.log(energies + 1e-10)
+    log_e = np.log(np.maximum(energies, 1e-10))      # floor keeps digital silence finite
 
     # 5. DCT-II, keep the first n_mfcc coefficients
     return (log_e @ dct_matrix(n_mfcc, n_mels).T).T
 
 
+def delta(m: np.ndarray, width: int = 2) -> np.ndarray:
+    """Delta (slope over time) of a (n_coef, T) matrix, regression over +-width frames."""
+    pad = np.pad(m, ((0, 0), (width, width)), mode="edge")
+    T = m.shape[1]
+    num = sum(n * (pad[:, width + n:width + n + T] - pad[:, width - n:width - n + T])
+              for n in range(1, width + 1))
+    return num / (2.0 * sum(n * n for n in range(1, width + 1)))
+
+
+N_FEAT_MFCC = 12                              # MFCC 1..12 (c0 is only the overall level)
+MFCC_FEATURE_NAMES: list[str] = (
+    [f"mfcc{k}_{s}" for s in ("mean", "std") for k in range(1, N_FEAT_MFCC + 1)]
+    + [f"dmfcc{k}_{s}" for s in ("mean", "std") for k in range(1, N_FEAT_MFCC + 1)]
+)
+
+
 def mfcc_features(x: np.ndarray, sr: int = SR) -> np.ndarray:
-    """Clip-level vector: mean and std of MFCC 1..13 (+ delta). 1-D float array."""
-    raise NotImplementedError
-
-
-MFCC_FEATURE_NAMES: list[str] = []
+    """Clip-level vector: mean and std of MFCC 1..12 and of their deltas (48 numbers). 1-D float array."""
+    m = mfcc(x, sr, n_mfcc=N_FEAT_MFCC + 1)[1:]              # drop c0
+    d = delta(m)
+    out = np.concatenate([m.mean(axis=1), m.std(axis=1), d.mean(axis=1), d.std(axis=1)])
+    return np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
