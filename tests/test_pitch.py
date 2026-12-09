@@ -1,0 +1,83 @@
+"""Tests for the pitch detectors (synthetic tones with known f0)."""
+import numpy as np
+import pytest
+
+from sns_audio import SR
+from sns_audio.pitch import pitch_acf, pitch_amdf
+
+N = int(0.04 * SR)          # one 40 ms frame (640 samples)
+
+
+def sine(f0, n=N, sr=SR):
+    t = np.arange(n) / sr
+    return np.sin(2 * np.pi * f0 * t)
+
+
+def harmonic(f0, n=N, sr=SR, k=5):
+    t = np.arange(n) / sr
+    return sum(np.sin(2 * np.pi * h * f0 * t) / h for h in range(1, k + 1))
+
+
+def chirp(f_start, f_end, n=N, sr=SR):
+    t = np.arange(n) / sr
+    ph = 2 * np.pi * (f_start * t + 0.5 * (f_end - f_start) / t[-1] * t ** 2)
+    return np.sin(ph)
+
+
+@pytest.mark.parametrize("f0", [100, 150, 220, 440, 880])
+def test_acf_sine(f0):
+    f, conf = pitch_acf(sine(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+    assert conf > 0.3
+
+
+@pytest.mark.parametrize("f0", [100, 220, 440])
+def test_acf_harmonic_no_octave_error(f0):
+    f, _ = pitch_acf(harmonic(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+
+
+def test_acf_chirp_in_range():
+    f, _ = pitch_acf(chirp(200, 240))
+    assert 200 * 0.9 < f < 240 * 1.1
+
+
+def test_acf_silence_unvoiced():
+    f, conf = pitch_acf(np.zeros(N))
+    assert f == 0.0 and conf == 0.0
+
+
+def test_acf_noise_unvoiced():
+    x = np.random.default_rng(0).standard_normal(N)
+    f, _ = pitch_acf(x)
+    assert f == 0.0
+
+
+# ---------- AMDF ----------
+@pytest.mark.parametrize("f0", [100, 150, 220, 440, 880])
+def test_amdf_sine(f0):
+    f, conf = pitch_amdf(sine(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+    assert conf > 0.3
+
+
+@pytest.mark.parametrize("f0", [100, 220, 440])
+def test_amdf_harmonic_no_octave_error(f0):
+    f, _ = pitch_amdf(harmonic(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+
+
+def test_amdf_chirp_in_range():
+    f, _ = pitch_amdf(chirp(200, 240))
+    assert 200 * 0.9 < f < 240 * 1.1
+
+
+def test_amdf_silence_unvoiced():
+    f, conf = pitch_amdf(np.zeros(N))
+    assert f == 0.0 and conf == 0.0
+
+
+def test_amdf_noise_unvoiced():
+    x = np.random.default_rng(0).standard_normal(N)
+    f, _ = pitch_amdf(x)
+    assert f == 0.0

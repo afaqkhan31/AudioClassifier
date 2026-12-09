@@ -9,13 +9,86 @@ import numpy as np
 
 from . import SR
 
+ACF_VOICED_THRESHOLD = 0.3     # below this the frame counts as unvoiced
+AMDF_VOICED_THRESHOLD = 0.3
+
+def _lag_range(sr: int, fmin: float, fmax: float) -> tuple[int, int]:
+    """Smallest and largest lag (in samples) we search: f0 = sr / lag."""
+    return int(sr / fmax), int(sr / fmin)
+
+
 def pitch_acf(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0) -> tuple[float, float]:
     """Autocorrelation method. Returns (f0_hz, confidence in [0, 1]); f0 = 0.0 if unvoiced."""
-    raise NotImplementedError
+    x = np.asarray(frame, dtype=np.float64)
+    n = len(x)
+    lo, hi = _lag_range(sr, fmin, fmax)
+    hi = min(hi, n - 2)
+    if n < 4 or lo < 1 or lo >= hi:
+        return 0.0, 0.0
+    x = x - x.mean()                          # remove DC offset
+
+    # autocorrelation through the FFT (zero-pad to 2N)
+    X = np.fft.rfft(x, 2 * n)
+    r = np.fft.irfft(np.abs(X) ** 2)[:n]
+    if r[0] < 1e-10:                          # silence
+        return 0.0, 0.0
+
+    # skip the first lobe: r stays high until it first drops below zero
+    neg = np.where(r[1:hi + 1] <= 0)[0]
+    if len(neg) == 0:
+        return 0.0, 0.0
+    start = max(lo, int(neg[0]) + 1)
+    if start >= hi:
+        return 0.0, 0.0
+
+    # highest peak after that, inside the lag range
+    tau = start + int(np.argmax(r[start:hi + 1]))
+    conf = float(np.clip(r[tau] / r[0], 0.0, 1.0))
+
+    # parabolic interpolation around the peak
+    a, b, c = r[tau - 1], r[tau], r[tau + 1]
+    den = a - 2 * b + c
+    shift = 0.5 * (a - c) / den if den != 0 else 0.0
+    lag = tau + shift
+
+    if conf < ACF_VOICED_THRESHOLD:           # too weak -> unvoiced
+        return 0.0, conf
+    return float(sr / lag), conf
 
 
 def pitch_amdf(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0) -> tuple[float, float]:
-    raise NotImplementedError
+    """AMDF method: the pitch lag is the deepest valley of mean |x[n] - x[n+tau]|."""
+    x = np.asarray(frame, dtype=np.float64)
+    n = len(x)
+    lo, hi = _lag_range(sr, fmin, fmax)
+    hi = min(hi, n - 2)
+    if n < 4 or lo < 1 or lo >= hi:
+        return 0.0, 0.0
+    x = x - x.mean()                          # remove DC offset
+    if np.max(np.abs(x)) < 1e-10:             # silence
+        return 0.0, 0.0
+
+    # average magnitude difference for every lag in range
+    lags = np.arange(lo - 1, hi + 2)
+    d = np.array([np.mean(np.abs(x[:n - t] - x[t:])) for t in lags])
+    dm = d[1:-1]                              # d for lo..hi (neighbours kept for interpolation)
+    dmin, dmean = dm.min(), dm.mean()
+    conf = float(np.clip(1.0 - dmin / dmean, 0.0, 1.0))
+    if conf < AMDF_VOICED_THRESHOLD:
+        return 0.0, conf
+
+    # first valley that is almost as deep as the deepest one (avoids 2*period)
+    near = np.where(dm <= dmin + 0.1 * (dmean - dmin))[0][0]
+    while near + 1 < len(dm) and dm[near + 1] < dm[near]:
+        near += 1                             # walk down to the valley bottom
+    k = near + 1                              # index inside d
+
+    # parabolic interpolation around the valley
+    a, b, c = d[k - 1], d[k], d[k + 1]
+    den = a - 2 * b + c
+    shift = 0.5 * (a - c) / den if den != 0 else 0.0
+    lag = lags[k] + shift
+    return float(sr / lag), conf
 
 
 def pitch_cepstrum(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0) -> tuple[float, float]:
