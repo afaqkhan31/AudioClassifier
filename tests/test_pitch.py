@@ -3,7 +3,8 @@ import numpy as np
 import pytest
 
 from sns_audio import SR
-from sns_audio.pitch import pitch_acf, pitch_amdf, pitch_cepstrum, pitch_yin
+from sns_audio.pitch import (PITCH_FEATURE_NAMES, pitch_acf, pitch_amdf, pitch_cepstrum, pitch_features,
+                            pitch_yin, track_pitch)
 
 N = int(0.04 * SR)          # one 40 ms frame (640 samples)
 
@@ -146,3 +147,60 @@ def test_yin_noise_unvoiced():
     x = np.random.default_rng(0).standard_normal(N)
     f, _ = pitch_yin(x)
     assert f == 0.0
+
+
+# ---------- tracker and clip-level features ----------
+def test_track_sine():
+    x = sine(220, n=SR)                       # 1 s
+    f0, voiced, conf = track_pitch(x)
+    assert len(f0) == len(voiced) == len(conf)
+    assert voiced.mean() > 0.9
+    assert np.median(f0[voiced]) == pytest.approx(220, rel=0.02)
+
+
+def test_track_silence_unvoiced():
+    f0, voiced, _ = track_pitch(np.zeros(SR))
+    assert not voiced.any() and np.all(f0 == 0)
+
+
+def test_track_all_methods_run():
+    x = harmonic(220, n=SR // 2)
+    for m in ("acf", "amdf", "cepstrum", "yin"):
+        f0, voiced, _ = track_pitch(x, method=m)
+        assert voiced.any()
+
+
+def test_track_bad_method():
+    with pytest.raises(ValueError):
+        track_pitch(sine(220), method="nope")
+
+
+def test_features_sine():
+    v = pitch_features(sine(220, n=2 * SR))
+    assert v.shape == (len(PITCH_FEATURE_NAMES),)
+    d = dict(zip(PITCH_FEATURE_NAMES, v))
+    assert d["voiced_ratio"] > 0.9
+    assert d["f0_mean"] == pytest.approx(220, rel=0.02)
+    assert d["stable_fraction"] > 0.9
+
+
+def test_features_glide_less_stable_than_tone():
+    t = np.arange(2 * SR) / SR
+    glide = np.sin(2 * np.pi * (150 * t + 0.5 * 100 * t ** 2))      # 150 -> 550 Hz in 2 s
+    d_glide = dict(zip(PITCH_FEATURE_NAMES, pitch_features(glide)))
+    d_tone = dict(zip(PITCH_FEATURE_NAMES, pitch_features(sine(220, n=2 * SR))))
+    assert d_glide["mean_abs_delta_st"] > d_tone["mean_abs_delta_st"]
+
+
+@pytest.mark.parametrize("kind", ["silence", "noise", "tiny", "nan"])
+def test_features_always_finite_fixed_length(kind):
+    rng = np.random.default_rng(0)
+    x = {"silence": np.zeros(3 * SR), "noise": rng.standard_normal(3 * SR),
+         "tiny": np.ones(10), "nan": np.full(SR, np.nan)}[kind]
+    v = pitch_features(x)
+    assert v.shape == (len(PITCH_FEATURE_NAMES),)
+    assert np.all(np.isfinite(v))
+
+
+def test_features_silence_all_zero():
+    assert np.all(pitch_features(np.zeros(3 * SR)) == 0)
