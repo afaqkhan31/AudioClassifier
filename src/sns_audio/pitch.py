@@ -125,7 +125,42 @@ def pitch_cepstrum(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: fl
 
 def pitch_yin(frame: np.ndarray, sr: int = SR, fmin: float = 50.0, fmax: float = 1000.0,
               threshold: float = 0.15) -> tuple[float, float]:
-    raise NotImplementedError
+    """YIN (de Cheveigne & Kawahara, 2002). Returns (f0_hz, confidence = 1 - d'[tau]); f0 = 0.0 if unvoiced."""
+    x = np.asarray(frame, dtype=np.float64)
+    n = len(x)
+    lo, hi = _lag_range(sr, fmin, fmax)
+    hi = min(hi, n // 2)                      # keep a window of at least n/2 samples
+    if n < 8 or lo < 1 or lo >= hi:
+        return 0.0, 0.0
+    x = x - x.mean()                          # remove DC offset
+    if np.max(np.abs(x)) < 1e-10:             # silence
+        return 0.0, 0.0
+
+    # step 1: difference function d[tau] on a fixed window
+    w = n - hi - 1
+    d = np.zeros(hi + 2)
+    for tau in range(1, hi + 2):
+        diff = x[:w] - x[tau:tau + w]
+        d[tau] = np.dot(diff, diff)
+
+    # step 2: cumulative mean normalised difference, d'[0] = 1
+    dn = np.ones_like(d)
+    dn[1:] = d[1:] * np.arange(1, len(d)) / np.maximum(np.cumsum(d[1:]), 1e-12)
+
+    # step 3: first tau below the threshold, then walk down to the local minimum
+    below = np.where(dn[lo:hi + 1] < threshold)[0]
+    if len(below) == 0:
+        return 0.0, float(np.clip(1.0 - dn[lo:hi + 1].min(), 0.0, 1.0))   # no clear dip -> unvoiced
+    tau = lo + int(below[0])
+    while tau + 1 <= hi and dn[tau + 1] < dn[tau]:
+        tau += 1
+    conf = float(np.clip(1.0 - dn[tau], 0.0, 1.0))
+
+    # step 4: parabolic interpolation around the minimum
+    a, b, c = dn[tau - 1], dn[tau], dn[tau + 1]
+    den = a - 2 * b + c
+    shift = 0.5 * (a - c) / den if den != 0 else 0.0
+    return float(sr / (tau + shift)), conf
 
 
 def track_pitch(x: np.ndarray, sr: int = SR, method: str = "yin", fmin: float = 50.0, fmax: float = 1000.0,

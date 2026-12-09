@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from sns_audio import SR
-from sns_audio.pitch import pitch_acf, pitch_amdf, pitch_cepstrum
+from sns_audio.pitch import pitch_acf, pitch_amdf, pitch_cepstrum, pitch_yin
 
 N = int(0.04 * SR)          # one 40 ms frame (640 samples)
 
@@ -107,4 +107,42 @@ def test_cepstrum_silence_unvoiced():
 def test_cepstrum_noise_unvoiced():
     x = np.random.default_rng(0).standard_normal(N)
     f, _ = pitch_cepstrum(x)
+    assert f == 0.0
+
+
+# ---------- YIN ----------
+@pytest.mark.parametrize("f0", [100, 150, 220, 440, 880])
+def test_yin_sine(f0):
+    f, conf = pitch_yin(sine(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+    assert conf > 0.8
+
+
+@pytest.mark.parametrize("f0", [100, 220, 440])
+def test_yin_harmonic(f0):
+    f, _ = pitch_yin(harmonic(f0))
+    assert f == pytest.approx(f0, rel=0.02)
+
+
+def test_yin_octave_error():
+    # weak fundamental, strong 2nd harmonic: a naive peak picker may report 2*f0
+    t = np.arange(N) / SR
+    x = 0.4 * np.sin(2 * np.pi * 150 * t) + np.sin(2 * np.pi * 300 * t) + 0.3 * np.sin(2 * np.pi * 450 * t)
+    f, _ = pitch_yin(x)
+    assert f == pytest.approx(150, rel=0.02)
+
+
+def test_yin_chirp_in_range():
+    f, _ = pitch_yin(chirp(200, 240))
+    assert 200 * 0.9 < f < 240 * 1.1
+
+
+def test_yin_silence_unvoiced():
+    f, conf = pitch_yin(np.zeros(N))
+    assert f == 0.0 and conf == 0.0
+
+
+def test_yin_noise_unvoiced():
+    x = np.random.default_rng(0).standard_normal(N)
+    f, _ = pitch_yin(x)
     assert f == 0.0
