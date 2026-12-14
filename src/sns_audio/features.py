@@ -80,3 +80,13 @@ def log_mel(x: np.ndarray, sr: int = SR, n_mels: int = 64) -> np.ndarray:
     S = librosa.feature.melspectrogram(y=x, sr=sr, n_fft=n_fft, hop_length=int(sr * 0.010),
                                        win_length=int(sr * 0.025), n_mels=n_mels, power=2.0)
     return librosa.power_to_db(S, ref=1.0, top_db=80.0).astype(np.float32)
+
+
+def log_mel_normalized(x: np.ndarray, sr: int = SR, n_mels: int = 64) -> np.ndarray:
+    """Log-mel normalised per clip (zero mean, unit variance): the exact CNN input.
+
+    Per-clip normalisation removes the overall loudness, so the CNN has to use spectral shape. The same
+    function is used for caching (extract_all --mel) and for inference (predict), so they cannot drift apart.
+    """
+    m = log_mel(x, sr, n_mels)
+    return ((m - m.mean()) / (m.std() + 1e-6)).astype(np.float32)
