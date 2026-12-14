@@ -1,0 +1,2 @@
+model,description,seed,n_params,val_acc,val_macro_f1,test_acc,test_macro_f1,selected
+mlp_best,"MLP, all features",44,18307,0.924074074074074,0.9238727833302294,0.9037037037037037,0.9035131123206334,True
