@@ -40,6 +40,18 @@ raw audio -> load/resample/normalise -> band-pass filter -> framing
           -> stress test with AWGN / Rayleigh / Nakagami-m noise at several SNRs
 ```
 
+## Reproduce the results
+
+```bash
+# data/processed/manifest.csv must exist (unzip the dataset there, see data/README.md)
+bash scripts/run_all.sh --quick     # smoke test, writes to a scratch folder, repo untouched
+bash scripts/run_all.sh             # full run: features, ablation, CNN vs MLP, models/best.pt, noise sweeps
+python scripts/demo.py some_clip.wav   # classify a file with models/best.pt
+```
+
+Pieces, if you want them one at a time: `scripts/extract_all.py` (cache features), `scripts/run_experiments.py`
+(ablation, models, picks `models/best.pt` by validation macro-F1), `scripts/run_noise_experiments.py --model best`.
+
 ## Working agreement (short version – full version in CONTRIBUTING.md)
 
 1. One branch per task (`feat/<module>-<what>`), pull request into `main`, one teammate reviews.
