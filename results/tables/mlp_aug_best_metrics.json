@@ -1,0 +1,101 @@
+{
+  "model": "mlp",
+  "seed": 42,
+  "best_epoch": 31,
+  "epochs_run": 41,
+  "n_params": 18307,
+  "train_seconds": 10.53,
+  "val": {
+    "accuracy": 0.9296296296296296,
+    "macro_f1": 0.9293012416300087,
+    "per_class": {
+      "speech": {
+        "precision": 0.9675675675675676,
+        "recall": 0.9944444444444445,
+        "f1": 0.9808219178082193,
+        "support": 180
+      },
+      "music": {
+        "precision": 0.8913043478260869,
+        "recall": 0.9111111111111111,
+        "f1": 0.9010989010989011,
+        "support": 180
+      },
+      "noise": {
+        "precision": 0.9298245614035088,
+        "recall": 0.8833333333333333,
+        "f1": 0.905982905982906,
+        "support": 180
+      }
+    },
+    "confusion_matrix": [
+      [
+        179,
+        1,
+        0
+      ],
+      [
+        4,
+        164,
+        12
+      ],
+      [
+        2,
+        19,
+        159
+      ]
+    ],
+    "class_names": [
+      "speech",
+      "music",
+      "noise"
+    ]
+  },
+  "test": {
+    "accuracy": 0.9203703703703704,
+    "macro_f1": 0.9201567423250087,
+    "per_class": {
+      "speech": {
+        "precision": 0.994475138121547,
+        "recall": 1.0,
+        "f1": 0.9972299168975068,
+        "support": 180
+      },
+      "music": {
+        "precision": 0.8512820512820513,
+        "recall": 0.9222222222222223,
+        "f1": 0.8853333333333334,
+        "support": 180
+      },
+      "noise": {
+        "precision": 0.9207317073170732,
+        "recall": 0.8388888888888889,
+        "f1": 0.877906976744186,
+        "support": 180
+      }
+    },
+    "confusion_matrix": [
+      [
+        180,
+        0,
+        0
+      ],
+      [
+        1,
+        166,
+        13
+      ],
+      [
+        0,
+        29,
+        151
+      ]
+    ],
+    "class_names": [
+      "speech",
+      "music",
+      "noise"
+    ]
+  },
+  "checkpoint": "C:\\Users\\Hp\\Documents\\SNS\\AudioClassifier\\models\\mlp_aug_best.pt"
+}
